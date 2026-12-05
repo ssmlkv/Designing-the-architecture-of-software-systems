@@ -1,0 +1,36 @@
+@startuml
+!include <C4/C4_Container>
+!pragma layout elk
+
+LAYOUT_TOP_DOWN()
+skinparam defaultFontName Arial
+skinparam dpi 150
+skinparam nodesep 42
+skinparam ranksep 50
+
+UpdateElementStyle("container", $bgColor="#245F96", $borderColor="#245F96")
+UpdateElementStyle("external_system", $bgColor="#526173", $borderColor="#526173")
+
+title Medably — контейнеры (C4-L2)
+
+System_Boundary(medably, "Medably") {
+  Container(web, "Веб-кабинеты", "Container: SPA · React 18, TypeScript, Vite", "Интерфейс четырёх ролей в браузере.\nСтатическая сборка через Nginx")
+  Container(api, "Django API", "Container: API · Python 3.13, Django 5.2, DRF", "Проверяет доступ и выполняет\nсценарии Medably")
+  Container(beat, "Планировщик", "Container: Scheduler · Celery Beat 5.5", "Запускает проверку сроков\nи обработку почтовой очереди")
+  Container(worker, "Celery Worker", "Container: Worker · Python 3.13, Celery 5.5", "Создаёт уведомления\nи отправляет письма")
+  ContainerQueue(broker, "Брокер задач", "Container: Message broker · Redis 7", "Передаёт задания от\nпланировщика обработчику")
+  ContainerDb(db, "База данных", "Container: Database · PostgreSQL 17", "Хранит записи, DOCX, аудит,\nуведомления и задания outbox")
+}
+System_Ext(mail, "Почтовый сервис", "Принимает письма для доставки", $type="External System")
+
+Rel_D(web, api, "Выполняет операции, читает данные", "HTTPS/REST")
+Rel_D(api, db, "Читает и сохраняет записи, DOCX и outbox", "SQL/TCP")
+Rel_D(beat, broker, "Публикует периодические задачи", "RESP/TCP")
+Rel_R(worker, broker, "Получает и подтверждает задачи", "RESP/TCP")
+Rel_D(worker, db, "Читает сроки и outbox, сохраняет уведомления", "SQL/TCP")
+Rel_D(worker, mail, "<back:white>Отправляет письма</back>", "<back:white>SMTP/TLS</back>")
+
+Lay_R(api, worker)
+Lay_R(web, beat)
+SHOW_LEGEND()
+@enduml
