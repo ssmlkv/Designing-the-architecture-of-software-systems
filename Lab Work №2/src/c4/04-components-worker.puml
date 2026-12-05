@@ -1,0 +1,44 @@
+@startuml
+!include <C4/C4_Component>
+!pragma layout elk
+
+LAYOUT_TOP_DOWN()
+skinparam defaultFontName Arial
+skinparam dpi 150
+skinparam nodesep 32
+skinparam ranksep 45
+
+UpdateElementStyle("container", $bgColor="#245F96", $borderColor="#245F96")
+UpdateElementStyle("external_system", $bgColor="#526173", $borderColor="#526173")
+UpdateElementStyle("component", $bgColor="#C5DDF2", $borderColor="#7EACD4")
+
+title Medably — компоненты Celery Worker (C4-L3)
+
+ContainerQueue(broker, "Брокер задач", "Container: Message broker · Redis 7", "Передаёт периодические задачи")
+ContainerDb(db, "База данных", "Container: Database · PostgreSQL 17", "Хранит сроки, уведомления и outbox")
+System_Ext(mail, "Почтовый сервис", "Принимает письма", $type="External System")
+
+Container_Boundary(worker, "Celery Worker") {
+  Component(tasks, "Обработчики задач", "Component: Celery Tasks", "Принимают задания на проверку\nсроков и обработку outbox")
+  Component(scan, "Проверка сроков", "Component: Python · application service", "Создаёт уведомления в кабинетах\nFR-12")
+  Component(dispatch, "Отправка из outbox", "Component: Python · application service", "Берёт задания, фиксирует\nрезультат и обрабатывает сбои\nFR-10, FR-12")
+  Component(policy, "Правила уведомлений", "Component: Python, zoneinfo", "Определяет событие и получателей\nFR-12")
+  Component(publisher, "Публикатор писем", "Component: Django · transactional outbox", "Регистрирует почтовые задания\nдля уведомлений о сроках\nFR-12")
+  Component(repo, "Репозиторий уведомлений", "Component: Django ORM", "Читает сроки и получателей,\nсохраняет уведомления и задания")
+  Component(smtp, "SMTP-адаптер", "Component: Django Email Backend", "Формирует и передаёт письма\nFR-10, FR-12")
+}
+
+Rel_U(tasks, broker, "Получают и подтверждают задачи", "RESP/TCP")
+Rel_D(tasks, scan, "Запускают проверку сроков", "in-process")
+Rel_D(tasks, dispatch, "Запускают отправку из outbox", "in-process")
+Rel_D(scan, policy, "Определяет событие и адресатов", "in-process")
+Rel_D(scan, repo, "Читает открытые записи, сохраняет уведомления", "in-process")
+Rel_D(scan, publisher, "Регистрирует копии по почте", "in-process")
+Rel_D(publisher, repo, "Пишет задание в outbox", "in-process")
+Rel_D(dispatch, repo, "Забирает задания, сохраняет результат", "in-process")
+Rel_D(dispatch, smtp, "Передаёт письмо", "in-process")
+Rel_D(repo, db, "Читает и пишет данные", "SQL/TCP")
+Rel_D(smtp, mail, "<back:white>Отправляет письмо</back>", "<back:white>SMTP/TLS</back>")
+
+SHOW_LEGEND()
+@enduml
