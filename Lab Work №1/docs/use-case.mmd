@@ -1,0 +1,60 @@
+---
+config:
+  theme: redux-color
+  usecase:
+    actorFontFamily: Arial
+    actorFontSize: 15
+    usecaseFontFamily: Arial
+    usecaseFontSize: 15
+    nodeSpacing: 22
+    rankSpacing: 48
+    diagramPadding: 24
+---
+usecase-beta
+direction LR
+accTitle: Диаграмма вариантов использования Medably
+accDescr: Варианты использования для работодателя, медорганизации, сотрудника, администратора и почтового сервиса.
+
+actor Admin("Администратор")
+actor Employer("Работодатель")
+actor Clinic("Медорганизация")
+actor Employee("Сотрудник")
+actor Mail("Почтовый сервис")
+
+systemBoundary Medably["Medably"]
+  UC01("UC-01 [FR-01] Войти в кабинет")
+  UC02("UC-02 [FR-02] Добавить организацию")
+  UC03("UC-03 [FR-03] Добавить сотрудника")
+  UC04("UC-04 [FR-04] Импортировать XLSX")
+  UC05("UC-05 [FR-05] Запланировать ПМО или ОПО")
+  UC06("UC-06 [FR-06] Рассчитать срок")
+  UC07("UC-07 [FR-07] Выдать направление")
+  UC08("UC-08 [FR-08] Просмотреть реестр ПМО и ОПО")
+  UC09("UC-09 [FR-09] Отметить прохождение")
+  UC10("UC-10 [FR-10] Уведомить о направлении")
+  UC11("UC-11 [FR-11] Просмотреть журнал действий")
+  UC12("UC-12 [FR-12] Уведомить о сроке или просрочке")
+end
+
+Employer -- UC01
+Admin -- UC01
+Admin -- UC02
+Employer -- UC03
+Employer -- UC04
+Employer -- UC05
+Employer -- UC07
+Employer -- UC08
+Admin -- UC11
+UC01 -- Clinic
+UC01 -- Employee
+UC08 -- Clinic
+UC08 -- Employee
+UC09 -- Clinic
+UC10 -- Mail
+Employer -- UC12
+UC12 -- Employee
+UC12 -- Clinic
+UC12 -- Mail
+
+UC05 ..> : include UC06
+UC10 ..> : extend UC07
