@@ -1,0 +1,97 @@
+@startuml
+!pragma layout elk
+skinparam defaultFontName Arial
+skinparam dpi 145
+skinparam nodesep 42
+skinparam ranksep 44
+hide circle
+hide methods
+skinparam classBackgroundColor #EAF3FA
+skinparam classBorderColor #466884
+skinparam classFontColor #142B3E
+
+title Medably — данные сценария выдачи направления (ERD)
+
+entity "auth_user" as User {
+  * id : INTEGER <<PK>>
+  --
+  * username : VARCHAR(150) <<UQ>>
+}
+entity "Organization" as Organization {
+  * id : INTEGER <<PK>>
+  --
+  * name : VARCHAR(120)
+  * kind : VARCHAR(12)
+  * is_active : BOOLEAN
+}
+entity "Membership" as Membership {
+  * id : INTEGER <<PK>>
+  --
+  * user_id : INTEGER <<FK, UQ>>
+  * organization_id : BIGINT <<FK>>
+  * role : VARCHAR(12)
+}
+entity "Employee" as Employee {
+  * id : INTEGER <<PK>>
+  --
+  * organization_id : BIGINT <<FK, UQ1>>
+    account_id : INTEGER <<FK, UQ>>
+  * personnel_number : VARCHAR(32) <<UQ1>>
+  * full_name : VARCHAR(160)
+  * position : VARCHAR(100)
+  * email : VARCHAR(254)
+  * email_enabled : BOOLEAN
+  * email_confirmed : BOOLEAN
+}
+entity "Exam" as Exam {
+  * id : INTEGER <<PK>>
+  --
+  * employee_id : BIGINT <<FK>>
+  * kind : VARCHAR(3)
+  * due_date : DATE
+  * status : VARCHAR(12)
+}
+entity "Referral" as Referral {
+  * id : INTEGER <<PK>>
+  --
+  * exam_id : BIGINT <<FK, UQ>>
+  * clinic_id : BIGINT <<FK>>
+  * issued_by_id : INTEGER <<FK>>
+  * issued_at : DATETIME
+  * document : BLOB
+}
+entity "AuditEvent" as AuditEvent {
+  * id : INTEGER <<PK>>
+  --
+  * referral_id : BIGINT <<FK, UQ>>
+  * actor_id : INTEGER <<FK>>
+  * action : VARCHAR(32)
+  * occurred_at : DATETIME
+}
+entity "MailJob" as MailJob {
+  * id : INTEGER <<PK>>
+  --
+  * referral_id : BIGINT <<FK, UQ>>
+  * recipient : VARCHAR(254)
+  * created_at : DATETIME
+}
+
+User ||--o| Membership : членство
+Organization ||--o{ Membership : участники
+Organization ||--o{ Employee : сотрудники
+User |o--o| Employee : учётная запись
+Employee ||--o{ Exam : осмотры
+Exam ||--o| Referral : направление
+Organization ||--o{ Referral : назначенная клиника
+User ||--o{ Referral : выдал
+Referral ||--o| AuditEvent : аудит выдачи
+User ||--o{ AuditEvent : автор
+Referral ||--o| MailJob : почтовое задание
+
+legend bottom
+  Маркер слева от поля — обязательность (NOT NULL)
+  PK — первичный ключ, FK — внешний ключ, UQ — уникальное поле
+  UQ1 — уникальность пары organization_id + personnel_number
+  Показаны поля auth_user, используемые в сценарии
+endlegend
+@enduml

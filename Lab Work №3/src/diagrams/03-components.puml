@@ -1,0 +1,81 @@
+@startuml
+!include <C4/C4_Component>
+!pragma layout elk
+
+LAYOUT_TOP_DOWN()
+skinparam defaultFontName Arial
+skinparam dpi 150
+skinparam nodesep 30
+skinparam ranksep 55
+skinparam packageTitleAlignment left
+
+UpdateElementStyle("container", $bgColor="#245F96", $borderColor="#245F96")
+UpdateElementStyle("component", $bgColor="#C5DDF2", $borderColor="#7EACD4")
+AddElementTag("rest", $bgColor="#B9DDF7", $borderColor="#578FB5", $legendText="REST-контроллер")
+AddElementTag("repository", $bgColor="#DAECE2", $borderColor="#78A393", $legendText="Репозиторий")
+
+AddElementTag("uc07", $bgColor="#FBE6AD", $borderColor="#B48120", $legendText="UC-07 в ЛР № 3")
+
+title Medably — компоненты Django API (C4-L3)\nКонтроллеры и репозитории по сценариям
+
+Container(web, "Веб-кабинеты", "React, TypeScript, Vite", "Интерфейс четырёх ролей")
+ContainerDb(db, "База данных", "PostgreSQL", "Хранит данные, DOCX, аудит,\nуведомления и outbox")
+
+Container_Boundary(api, "Django API") {
+  Component(sessions_http, "Контроллер сессий", "Django REST Framework", "Вход в кабинет\nFR-01", $tags="rest")
+  Component(registry_http, "Контроллер организаций\nи сотрудников", "Django REST Framework", "Карточки и импорт XLSX\nFR-02–FR-04", $tags="rest")
+  Component(exams_http, "Контроллер медосмотров", "Django REST Framework", "Планирование, реестр, направления\nи прохождение · FR-05, FR-07–FR-09", $tags="uc07+rest")
+  Component(activity_http, "Контроллер уведомлений\nи журнала", "Django REST Framework", "Чтение уведомлений и аудита\nFR-11, FR-12", $tags="rest")
+
+  Component(access, "Доступ и сессии", "Django Auth, DRF Permissions", "Проверяет вход, роль\nи принадлежность записи · NFR-01", $tags="uc07")
+  Component(registry, "Организации и сотрудники", "Python · прикладной сервис", "Ведёт карточки\nи проверяет данные импорта")
+  Component(exams, "Сценарии медосмотров", "Python · прикладной сервис", "Управляет записями ПМО и ОПО\nи выдаёт направления", $tags="uc07")
+  Component(views, "Уведомления и журнал", "Python · сервис чтения", "Возвращает личные уведомления\nи журнал для администратора")
+
+  Component(deadline, "Расчёт срока", "Python · доменный сервис", "Вычисляет дату по правилу\nFR-06")
+  Component(formats, "Адаптер форматов", "openpyxl, python-docx", "Читает XLSX, формирует DOCX", $tags="uc07")
+  Component(events, "Публикатор событий", "Django · transactional outbox", "Регистрирует письмо о выдаче\nпри включённой почте и\nподтверждённом адресе · FR-10", $tags="uc07")
+
+  Component(access_repo, "Репозиторий доступа", "Django ORM", "Учётные записи, сессии,\nроли и привязки", $tags="uc07+repository")
+  Component(registry_repo, "Репозиторий организаций\nи сотрудников", "Django ORM", "Карточки организаций\nи сотрудников", $tags="repository")
+  Component(exams_repo, "Репозиторий медосмотров", "Django ORM", "Правила периодичности, записи,\nстатусы и документы DOCX", $tags="uc07+repository")
+  Component(audit_repo, "Репозиторий аудита", "Django ORM", "Записывает действия и отдаёт\nисторию администратору", $tags="uc07+repository")
+  Component(notifications_repo, "Репозиторий уведомлений", "Django ORM", "Читает уведомления\nпо получателю", $tags="repository")
+  Component(outbox_repo, "Репозиторий outbox", "Django ORM", "Регистрирует почтовые задания\nс защитой от дублей", $tags="uc07+repository")
+}
+
+Rel_D(web, sessions_http, "Входит", "HTTPS/REST")
+Rel_D(web, registry_http, "Ведёт карточки", "HTTPS/REST")
+Rel_D(web, exams_http, "Работает с осмотрами", "HTTPS/REST")
+Rel_D(web, activity_http, "Читает события", "HTTPS/REST")
+
+Rel_D(sessions_http, access, "Создаёт сессию")
+Rel_D(registry_http, access, "Проверяет доступ")
+Rel_D(exams_http, access, "Проверяет доступ")
+Rel_D(activity_http, access, "Проверяет доступ")
+Rel_D(registry_http, registry, "Передаёт операцию")
+Rel_D(exams_http, exams, "Передаёт операцию")
+Rel_D(activity_http, views, "Запрашивает данные")
+
+Rel_D(access, access_repo, "Читает роли,\nсохраняет сессии")
+Rel_D(registry, registry_repo, "Сохраняет карточки")
+Rel_D(registry, formats, "Читает XLSX")
+Rel_D(registry, audit_repo, "Записывает изменения")
+Rel_D(exams, deadline, "Рассчитывает дату")
+Rel_D(exams, formats, "Формирует DOCX")
+Rel_D(exams, exams_repo, "Читает правила,\nсохраняет записи")
+Rel_D(exams, audit_repo, "Записывает изменения")
+Rel_D(exams, events, "Регистрирует выдачу")
+Rel_D(views, audit_repo, "Читает журнал")
+Rel_D(views, notifications_repo, "Читает уведомления")
+Rel_D(events, outbox_repo, "Ставит письмо в очередь")
+
+Rel_D(access_repo, db, "Читает и сохраняет", "SQL/TCP")
+Rel_D(registry_repo, db, "Читает и сохраняет", "SQL/TCP")
+Rel_D(exams_repo, db, "Читает и сохраняет", "SQL/TCP")
+Rel_D(audit_repo, db, "Читает и сохраняет", "SQL/TCP")
+Rel_D(notifications_repo, db, "Читает", "SQL/TCP")
+Rel_D(outbox_repo, db, "Сохраняет", "SQL/TCP")
+
+SHOW_LEGEND()
+@enduml
