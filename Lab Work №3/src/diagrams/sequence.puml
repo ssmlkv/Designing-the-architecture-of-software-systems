@@ -1,0 +1,83 @@
+@startuml
+title Medably — выдача направления (UC-07 / FR-07)
+hide footbox
+skinparam defaultFontName Arial
+skinparam dpi 125
+skinparam sequenceMessageAlign center
+
+participant "Клиент\nВеб-кабинет или демо" as Client
+box "Django API" #EEF5FA
+participant "Контроллер\nмедосмотров" as API
+participant "Доступ и сессии" as Access
+participant "Сервис\nмедосмотров" as Service
+participant "Модели осмотра\nи сотрудника" as Domain
+participant "Адаптер форматов\nГенератор DOCX" as Docx
+participant "Доступ к данным\nЧленство, осмотры, аудит" as Store
+participant "Публикатор\nпочтовых заданий" as Outbox
+end box
+database "База данных\nSQLite на стенде" as DB
+
+Client -> API: Запросить выдачу направления\nОсмотр в URL, clinic_id в теле запроса\n<color:#375773><size:11>[HTTP POST · JSON]</size></color>
+API -> Access: Определить работодателя\nпо сессии пользователя\n<color:#375773><size:11>[Python · идентификатор пользователя (int)]</size></color>
+Access -> Store: Найти активное\nчленство пользователя\n<color:#375773><size:11>[Python · идентификатор пользователя (int)]</size></color>
+Store -> DB: Проверить членство\nв действующей организации\n<color:#375773><size:11>[SQL · SELECT]</size></color>
+DB --> Store: Данные членства\nи организации\n<color:#375773><size:11>[SQLite · строка результата]</size></color>
+Store --> Access: Членство или\nпустой результат\n<color:#375773><size:11>[Python · Membership или None]</size></color>
+Access --> API: Организация работодателя\nили пустой результат\n<color:#375773><size:11>[Python · int или None]</size></color>
+API -> Service: Передать осмотр, клинику,\nорганизацию и автора выдачи\n<color:#375773><size:11>[Python · IssueCommand]</size></color>
+Service -> Store: Начать транзакцию\n<color:#375773><size:11>[Python · вызов без аргументов]</size></color>
+Store --> Service: Транзакция готова\n<color:#375773><size:11>[Python · контекст транзакции]</size></color>
+group Транзакция выдачи
+    Service -> Store: Найти осмотр в организации\n<color:#375773><size:11>[Python · два идентификатора (int)]</size></color>
+    Store -> DB: Прочитать осмотр по номеру\nи организации сотрудника\n<color:#375773><size:11>[SQL · SELECT]</size></color>
+    DB --> Store: Запись осмотра или\nпустой результат\n<color:#375773><size:11>[SQLite · строка или пустой результат]</size></color>
+    Store --> Service: Запись осмотра или\nпустой результат\n<color:#375773><size:11>[Python · Exam или None]</size></color>
+    alt Записи нет в организации
+      Service --> API: Осмотр не найден\n<color:#375773><size:11>[Python · исключение ExamNotFound]</size></color>
+      API --> Client: HTTP 404 — осмотр не найден\n<color:#375773><size:11>[HTTP · JSON с полем detail]</size></color>
+    else Запись найдена
+      Service -> Store: Проверить, есть ли направление\n<color:#375773><size:11>[Python · идентификатор осмотра (int)]</size></color>
+      Store -> DB: Найти направление\nпо номеру осмотра\n<color:#375773><size:11>[SQL · SELECT]</size></color>
+      DB --> Store: Направление или\nпустой результат\n<color:#375773><size:11>[SQLite · строка или пустой результат]</size></color>
+      Store --> Service: Направление или\nпустой результат\n<color:#375773><size:11>[Python · Referral или None]</size></color>
+      alt Уже выдано в указанную клинику
+        Service --> API: Ранее выданное направление\n<color:#375773><size:11>[Python · Referral и признак создания (bool)]</size></color>
+        API --> Client: HTTP 200 — прежнее направление\nНомер, статус и ссылка на скачивание\n<color:#375773><size:11>[HTTP · JSON со ссылкой document_url]</size></color>
+      else Уже назначена другая клиника
+        Service --> API: Направление уже выдано\nв другую клинику\n<color:#375773><size:11>[Python · исключение ReferralConflict]</size></color>
+        API --> Client: HTTP 409 — конфликт назначения\n<color:#375773><size:11>[HTTP · JSON с полем detail]</size></color>
+      else Новое направление
+        Service -> Store: Найти выбранную клинику\n<color:#375773><size:11>[Python · идентификатор клиники (int)]</size></color>
+        Store -> DB: Найти действующую\nмедорганизацию по номеру\n<color:#375773><size:11>[SQL · SELECT]</size></color>
+        DB --> Store: Клиника или пустой результат\n<color:#375773><size:11>[SQLite · строка или пустой результат]</size></color>
+        Store --> Service: Клиника или пустой результат\n<color:#375773><size:11>[Python · Organization или None]</size></color>
+        break Клиника недоступна
+          Service --> API: Выбранная клиника недоступна\n<color:#375773><size:11>[Python · исключение InvalidReferral]</size></color>
+          API --> Client: HTTP 400 — выберите доступную клинику\n<color:#375773><size:11>[HTTP · JSON с полем detail]</size></color>
+        end
+        Service -> Domain: Проверить статус осмотра\nи собрать реквизиты\n<color:#375773><size:11>[Python · Organization]</size></color>
+        Domain --> Service: Реквизиты или ошибка\n<color:#375773><size:11>[Python · ReferralDetails или исключение]</size></color>
+        break Некорректные реквизиты или статус
+          Service --> API: Ошибка реквизитов или\nстатуса осмотра\n<color:#375773><size:11>[Python · InvalidReferral или ReferralConflict]</size></color>
+          API --> Client: HTTP 400 — ошибка реквизитов\nHTTP 409 — конфликт статуса\n<color:#375773><size:11>[HTTP · JSON с полем detail]</size></color>
+        end
+        Service -> Docx: Сформировать DOCX\nиз реквизитов\n<color:#375773><size:11>[Python · ReferralDetails]</size></color>
+        Docx --> Service: Готовый DOCX\n<color:#375773><size:11>[DOCX · байты (bytes)]</size></color>
+        Service -> Store: Сохранить выдачу направления\n<color:#375773><size:11>[Python · модели, идентификатор и байты DOCX]</size></color>
+        Store -> DB: Сохранить направление и DOCX\nУстановить статус «Направлен»\nДобавить запись аудита\n<color:#375773><size:11>[SQL · INSERT и UPDATE, DOCX в BLOB]</size></color>
+        DB --> Store: Номер нового направления\n<color:#375773><size:11>[SQLite · целочисленный идентификатор]</size></color>
+        Store --> Service: Сохранённое направление\n<color:#375773><size:11>[Python · Referral]</size></color>
+        Service -> Domain: Проверить настройки почтовой\nдоставки и адрес сотрудника\n<color:#375773><size:11>[Python · вызов без аргументов]</size></color>
+        Domain --> Service: Подтверждённый адрес или\nпустой результат\n<color:#375773><size:11>[Python · str или пустая строка]</size></color>
+        opt Почтовая доставка включена и адрес подтверждён
+          Service -> Outbox: Поставить письмо\nо выдаче в очередь\n<color:#375773><size:11>[Python · Referral и адрес (str)]</size></color>
+          Outbox -> DB: Сохранить почтовое задание\n<color:#375773><size:11>[SQL · INSERT]</size></color>
+          DB --> Outbox: Номер почтового задания\n<color:#375773><size:11>[SQLite · целочисленный идентификатор]</size></color>
+          Outbox --> Service: Задание сохранено\n<color:#375773><size:11>[Python · None]</size></color>
+        end
+        Service --> API: Новое направление\n<color:#375773><size:11>[Python · Referral и признак создания (bool)]</size></color>
+        API --> Client: HTTP 201 — направление выдано\nНомер, статус и ссылка на скачивание\n<color:#375773><size:11>[HTTP · JSON со ссылкой document_url]</size></color>
+      end
+    end
+end
+@enduml
