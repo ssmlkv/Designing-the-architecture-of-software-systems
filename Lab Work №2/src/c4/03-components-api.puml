@@ -1,0 +1,48 @@
+@startuml
+!include <C4/C4_Component>
+!pragma layout elk
+
+LAYOUT_TOP_DOWN()
+skinparam defaultFontName Arial
+skinparam dpi 150
+skinparam nodesep 30
+skinparam ranksep 50
+
+UpdateElementStyle("container", $bgColor="#245F96", $borderColor="#245F96")
+UpdateElementStyle("component", $bgColor="#C5DDF2", $borderColor="#7EACD4")
+
+title Medably — компоненты Django API (C4-L3)
+
+Container(web, "Веб-кабинеты", "Container: SPA · React 18, TypeScript, Vite", "Отправляют запросы API")
+ContainerDb(db, "База данных", "Container: Database · PostgreSQL 17", "Хранит данные и почтовые задания")
+
+Container_Boundary(api, "Django API") {
+  Component(rest, "Контроллеры REST", "Component: Django REST Framework", "Принимают запросы, проверяют формат\nи возвращают ответы")
+  Component(access, "Доступ и сессии", "Component: Django Auth, DRF Permissions", "Вход, роль, принадлежность записи\nFR-01, NFR-01")
+  Component(registry, "Организации и сотрудники", "Component: Python · application services", "Ведёт карточки и импортирует XLSX\nFR-02–FR-04")
+  Component(exams, "Сценарии медосмотров", "Component: Python · application services", "Планирует, выдаёт направление,\nпоказывает реестр и фиксирует прохождение\nFR-05, FR-07–FR-09")
+  Component(views, "Уведомления и журнал", "Component: Python · query services", "Показывает уведомления и аудит\nFR-11, FR-12")
+  Component(deadline, "Расчёт срока", "Component: Python · regulatory", "Вычисляет дату по справочнику\nFR-06")
+  Component(formats, "Адаптер форматов", "Component: openpyxl, python-docx", "Читает XLSX, формирует DOCX\nFR-04, FR-07")
+  Component(events, "Публикатор событий", "Component: Django · transactional outbox", "Регистрирует письмо о выдаче\nFR-10")
+  Component(repo, "Репозитории", "Component: Django ORM", "Ограничивают выборки и сохраняют\nданные, аудит и почтовые задания")
+}
+
+Rel_D(web, rest, "Запрашивает данные и выполняет операции", "HTTPS/REST")
+Rel_D(rest, access, "Проверяет сессию и доступ", "in-process")
+Rel_D(rest, registry, "Передаёт операции с реестром", "in-process")
+Rel_D(rest, exams, "Передаёт операции с осмотрами", "in-process")
+Rel_D(rest, views, "Запрашивает уведомления и журнал", "in-process")
+Rel_D(access, repo, "Читает роли и связи", "in-process")
+Rel_D(registry, formats, "Читает XLSX", "in-process")
+Rel_D(registry, repo, "Сохраняет карточки и аудит", "in-process")
+Rel_D(exams, deadline, "Рассчитывает срок по правилу", "in-process")
+Rel_D(exams, formats, "Формирует DOCX", "in-process")
+Rel_D(exams, events, "Регистрирует выдачу направления", "in-process")
+Rel_D(exams, repo, "Читает правила, сохраняет записи", "in-process")
+Rel_D(views, repo, "Читает уведомления и журнал", "in-process")
+Rel_D(events, repo, "Пишет задание в outbox", "in-process")
+Rel_D(repo, db, "Читает и пишет данные", "SQL/TCP")
+
+SHOW_LEGEND()
+@enduml

@@ -1,0 +1,31 @@
+@startuml
+!include <C4/C4_Context>
+!pragma layout elk
+
+LAYOUT_TOP_DOWN()
+skinparam defaultFontName Arial
+skinparam dpi 150
+skinparam nodesep 25
+skinparam ranksep 40
+
+UpdateElementStyle("external_system", $bgColor="#526173", $borderColor="#526173")
+
+title Medably — системный контекст (C4-L1)
+
+Person(employer, "Представитель работодателя", "Ведёт сотрудников и направления", $type="Person")
+Person(employee, "Сотрудник компании", "Видит свои сроки и документы", $type="Person")
+Person(clinic, "Представитель медорганизации", "Фиксирует прохождение осмотра", $type="Person")
+Person(admin, "Администратор Medably", "Подключает организации\nи разбирает записи журнала", $type="Person")
+
+System(medably, "Medably", "Организует ПМО и ОПО сотрудников: сроки,\nнаправления, статусы и уведомления", $type="System")
+System_Ext(mail, "Почтовый сервис", "Принимает письма для доставки\nпо подтверждённым адресам", $type="External System")
+
+Rel_D(employer, medably, "Ведёт реестр, выдаёт направления", "HTTPS")
+Rel_D(employee, medably, "Смотрит сроки и уведомления", "HTTPS")
+Rel_D(clinic, medably, "Смотрит направления, отмечает прохождение", "HTTPS")
+Rel_D(admin, medably, "Управляет организациями и смотрит журнал", "HTTPS")
+Rel_D(medably, mail, "Передаёт письма о направлениях и сроках", "SMTP/TLS")
+
+SHOW_LEGEND()
+caption ПМО — периодический медосмотр. ОПО — обязательное психиатрическое освидетельствование.
+@enduml
